@@ -31,7 +31,7 @@ Les 7 autres sections restent inchangées pour cette passe. Un plan ultérieur �
 ## Source de vérité sur les données
 
 - **Données brutes** : `newserv/system/item-tables/rare-table-v2.json` et `common-table-v1-v2.json`
-- **Doc de référence** : `./pso-v2-loot-reference.md` (257 rares, classification, drop matrix)
+- **Doc de référence** : `pso-v2-loot-reference.md` (257 rares, classification, drop matrix)
 - **Ultimate compte** : Ultimate est bien une difficulté de v2 (ajout phare de la v2), à traiter comme les autres
 
 ## Contrainte structurelle découverte

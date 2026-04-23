@@ -86,7 +86,7 @@ Cause : CMake n'a pas recompilé **toutes** les translation units qui incluaient
 
 **Fix** : toujours `rm -rf build && cmake -B build -S . && cmake --build build` quand on change le layout d'une struct header-exposée. Vérifié par bisect étape-par-étape après ce reset.
 
-Cette règle est aussi sauvegardée dans une note de session (auto-memory).
+Cette règle est aussi sauvegardée comme feedback auto-memory pour les futures sessions Claude Code.
 
 ## Limitations connues / pistes futures
 

@@ -59,9 +59,9 @@ Trouver dans le binaire PSO v2 DC :
 
 ### Dumps disponibles
 
-- `./pso-ram-fo-npc.bin` — Matha fresh à l'arrivée Ragol
-- `./pso-ram-npc-use-monomate.bin` — après 1 Monomate consommé
-- `./pso-ram-npc-use-monofluid.bin` — après 1 Monofluid consommé
+- `../dumps/pso-ram-fo-npc.bin` — Matha fresh à l'arrivée Ragol
+- `../dumps/pso-ram-npc-use-monomate.bin` — après 1 Monomate consommé
+- `../dumps/pso-ram-npc-use-monofluid.bin` — après 1 Monofluid consommé
 
 ## Tentatives infructueuses
 
@@ -524,9 +524,9 @@ Malgré cette erreur d'interprétation, ces découvertes restent solides :
 
 ## Scripts Python créés
 
-- `./parse-npcplayerchar.py` — parser du fichier NPC
-- `./find-subcmd-dispatch-table.py` — scan dispatch table (Phase 1)
-- `./pso-v2-npc-full-reference.md` — référence complète NPCs
+- `../scripts/parse-npcplayerchar.py` — parser du fichier NPC
+- `../scripts/find-subcmd-dispatch-table.py` — scan dispatch table (Phase 1)
+- `pso-v2-npc-full-reference.md` — référence complète NPCs
 
 ## Prochaines étapes (à ordonner selon priorités user)
 
@@ -535,4 +535,4 @@ Malgré cette erreur d'interprétation, ces découvertes restent solides :
 3. ⏳ **RE de la fonction "NPC use item"** dans Ghidra (recherche via xrefs à Monomate code 0x00010003)
 4. ⏳ **Implémentation** `$restock` reportée jusqu'à découverte du vrai compteur
 
-Voir plan complet : `plan-de-session.md`
+Plan complet de la session conservé hors-repo (dossier privé Claude Code).

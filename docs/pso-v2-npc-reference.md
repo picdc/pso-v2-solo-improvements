@@ -162,7 +162,7 @@ Pour une liste exhaustive confirmée à l'avenir : redumper la RAM avec un NPC s
 ## Reproductibilité — extraction de la table des base levels
 
 ```python
-with open('./pso-ram.bin', 'rb') as f:
+with open('../dumps/pso-ram.bin', 'rb') as f:
     data = f.read()
 START = 0x8C31789A        # table TNpcPlayer_params
 STRIDE = 40               # bytes per entry (14 fields — cf QuestScript.cc:1102-1128)
@@ -179,7 +179,7 @@ Si le dump est regénéré (re-export Ghidra), localiser la nouvelle adresse en 
 ```python
 # fast search
 import struct
-with open('./pso-ram.bin', 'rb') as f:
+with open('../dumps/pso-ram.bin', 'rb') as f:
     data = f.read()
 targets = {4: 14, 6: 25, 9: 27, 34: 42}  # base values
 STRIDE = 40

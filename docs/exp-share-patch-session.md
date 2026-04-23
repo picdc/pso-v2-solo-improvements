@@ -16,8 +16,8 @@ Conséquence : pas de solution côté serveur. Il faut patcher le client.
 
 ## Setup en cours
 
-- **Dump RAM** : `./pso-ram.bin` (16 MB, exporté depuis Ghidra le 2026-04-18 10:56).
-- **Projet Ghidra** : `./pso-dc-v2.rep/` (17 MB binaire + 82 KB metadata, analyse persistée).
+- **Dump RAM** : `../dumps/pso-ram.bin` (16 MB, exporté depuis Ghidra le 2026-04-18 10:56).
+- **Projet Ghidra** : `../pso-dc-v2.rep/` (17 MB binaire + 82 KB metadata, analyse persistée ; ignorée par git).
 - **Scripts Python d'analyse** :
   - `pso-v2-find-subcmd-dispatch.py` (scan de function pointer tables)
   - `pso-v2-inspect-dispatch.py` (inspection détaillée)
@@ -646,7 +646,7 @@ Patch `ExpShare.2___.patch.s` (28 bytes à `0x8C02B258`) **appliqué et activé 
 
 ### Dumps RAM live capturés (pour analyse ultérieure)
 
-Tous sous `./` :
+Tous sous `../dumps/` :
 - **`pso-ram-npc-tag.bin`** : NOL attaque un Booma, humain ne touche pas, enemy encore vivant.
 - **`pso-ram-human-plus-npc.bin`** : humain tape 1 coup + NOL attaque, enemy encore vivant.
 - **`pso-ram-death-no-bp.bin`** : après que NOL ait tué un enemy, capturé "rapidement" (pas de breakpoint).
@@ -715,32 +715,31 @@ Commande in-game avant création de game (en lobby) : `$rand 101305DF` (cheat fl
 
 ### Fichiers pertinents pour la reprise
 
-- Dumps : `pso-ram-npc-tag.bin`, `pso-ram-human-plus-npc.bin`, `pso-ram-death-no-bp.bin`
-- Patch actuel : `newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` (à garder, transparent)
-- Plan : `plan-de-session.md`
+- Dumps : `../dumps/pso-ram-npc-tag.bin`, `../dumps/pso-ram-human-plus-npc.bin`, `../dumps/pso-ram-death-no-bp.bin`
+- Patch actuel : `../newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` (validé in-game et mergé dans newserv — commit `dd63bf3`)
 
 ## Reprise de session
 
 Pour reprendre ce travail plus tard :
 
-1. **Ouvrir Ghidra** avec le projet `pso-dc-v2.gpr` dans `./`.
+1. **Ouvrir Ghidra** avec le projet `pso-dc-v2.gpr` à la racine du repo (fichier ignoré par git, pas versionné).
 2. **Lire ce fichier** pour le contexte complet (approches écartées + prochaines pistes).
-3. **Lire** `no-weapon-drop-patch-writeup.md` pour la méthodologie générale (dump, analyse, patch).
+3. **Lire** [no-weapon-drop-patch-writeup.md](no-weapon-drop-patch-writeup.md) pour la méthodologie générale (dump, analyse, patch).
 4. **Reprendre à** : Plan B étape 1 — désactiver dynarec, valider BP, identifier le local death handler par trace step-by-step.
 
-Si la RAM dump est effacée : elle est sauvée dans Ghidra (`pso-dc-v2.rep/idata/00/~00000002.db/db.1.gbf`, 17 MB). Si on veut un fichier brut, ré-exporter via `File → Export Program → Binary → ./pso-ram.bin`.
+Si la RAM dump est effacée : elle est sauvée dans Ghidra (`../pso-dc-v2.rep/idata/00/~00000002.db/db.1.gbf`, 17 MB). Si on veut un fichier brut, ré-exporter via `File → Export Program → Binary → ../dumps/pso-ram.bin`.
 
 Si Ghidra est fermé et qu'on veut re-dumper depuis Flycast :
 1. Démarrer Flycast avec PSO v2 US
 2. Entrer dans un jeu (pas juste au title screen)
 3. Lancer GDB : `gdb-multiarch` → `set arch sh4` → `set endian little` → `target remote localhost:3263`
-4. Dumper : `dump binary memory ./pso-ram.bin 0x8C000000 0x8D000000`
+4. Dumper : `dump binary memory dumps/pso-ram.bin 0x8C000000 0x8D000000` (depuis la racine du repo)
 
 ## Références
 
-- **Setup Flycast GDB** : `dc-dreampi-setup.md` (mentionne le port 3263 configuré via `~/.config/flycast/emu.cfg`)
-- **Méthodologie de patching** : `no-weapon-drop-patch-writeup.md` (exemple complet end-to-end)
-- **newserv patch format** : `newserv/system/client-functions/NoWeaponDrop/NoWeaponDrop.2___.patch.s`
+- **Setup Flycast GDB** : [dc-dreampi-setup.md](dc-dreampi-setup.md) (port 3263 configuré via `~/.config/flycast/emu.cfg`)
+- **Méthodologie de patching** : [no-weapon-drop-patch-writeup.md](no-weapon-drop-patch-writeup.md) (exemple complet end-to-end)
+- **newserv patch format** : `../newserv/system/client-functions/NoWeaponDrop/NoWeaponDrop.2___.patch.s`
 - **SH-4 assembly reference** : Renesas SH-4 Instruction Set Manual
 
 ## 2026-04-19 (suite) — Session runtime GDB, distributor trouvé
@@ -885,7 +884,7 @@ Zone vérifiée stable dans 3 dumps pris à des moments différents (avant game,
 
 ### Fichier patch
 
-`./newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` — réécrit complètement. Compile sans erreur via `./build/newserv` ("Compiling client functions" succeeds).
+`../newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` — réécrit complètement. Compile sans erreur via `./build/newserv` ("Compiling client functions" succeeds).
 
 ### Tests validés in-game ✅ (2026-04-19)
 
@@ -898,7 +897,7 @@ Aucun crash, aucun comportement aberrant. Les risques hypothétiques (BAIL 2 sur
 
 ### Patch ExpShare v2 — Status : **validé in-game**
 
-`./newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` peut désormais être ajouté à `AutoPatches` dans `system/config.json` pour activation automatique (avec `NoWeaponDrop` et `ItemLossPrevention`). Note : à ne **pas** activer si multi-player (tous les EXP seraient redirigés vers le humain local).
+`../newserv/system/client-functions/ExpShare/ExpShare.2___.patch.s` peut désormais être ajouté à `AutoPatches` dans `system/config.json` pour activation automatique (avec `NoWeaponDrop` et `ItemLossPrevention`). Note : à ne **pas** activer si multi-player (tous les EXP seraient redirigés vers le humain local).
 
 ### Investigation complémentaire : bounds du heap PSO v2 DC
 

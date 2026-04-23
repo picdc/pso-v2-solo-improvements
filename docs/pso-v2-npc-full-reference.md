@@ -7,7 +7,7 @@ Ce document complète [pso-v2-npc-reference.md](pso-v2-npc-reference.md) avec le
 ## Source des données
 
 ### `npcplayerchar.dat` (character data)
-Extrait du CDI `IVES_PSOV2_US_R2.cdi` via `cdirip` → `/PSO/NPCPLAYERCHAR.DAT;1` (5120 bytes = 64 × 80 bytes) — fichier local : `./npcplayerchar.dat`.
+Extrait du CDI `IVES_PSOV2_US_R2.cdi` via `cdirip` → `/PSO/NPCPLAYERCHAR.DAT;1` (5120 bytes = 64 × 80 bytes) — fichier local : `../data/npcplayerchar.dat`.
 
 Chaque template fait 80 bytes :
 
@@ -30,9 +30,9 @@ Mapping des classes (depuis `newserv/src/PlayerSubordinates.hh:228-236`) :
 ### Scan des quêtes
 Deux sources combinées :
 
-1. **Online quests** (newserv) : 66 fichiers `.bin` compilés dans `newserv/system/quests/` pour DC v1 et DC v2, décompilés via `newserv disassemble-quest-script --dc-v1|--dc-v2`. Dumps dans `./quest-dumps/`.
+1. **Online quests** (newserv) : 66 fichiers `.bin` compilés dans `../newserv/system/quests/` pour DC v1 et DC v2, décompilés via `newserv disassemble-quest-script --dc-v1|--dc-v2`. Dumps dans `../quest-dumps/`.
 
-2. **Offline quests** (CDI) : 21 fichiers `QUEST##_E.BIN` extraits du `PSO/QUEST/` sur le CDI (directement dans tdata02.iso via parsing ISO 9660 — les quêtes offline ne sont pas compressées PRS, il faut passer `--decompressed` au disassembler). Dumps dans `./offline-quest-dumps/`.
+2. **Offline quests** (CDI) : 21 fichiers `QUEST##_E.BIN` extraits du `PSO/QUEST/` sur le CDI (directement dans tdata02.iso via parsing ISO 9660 — les quêtes offline ne sont pas compressées PRS, il faut passer `--decompressed` au disassembler). Dumps dans `../offline-quest-dumps/`.
 
 **Opcodes scannés** (spawn NPC ou modification AI params) :
 `npc_crt` (0x60), `npc_crp` (0x66), `npc_crtpk` (0x7B), `npc_crppk` (0x7C), `npc_crptalk` (0x7D), `npc_crp_id` (0x7F), `npc_crptalk_id` (0xCE), `npc_param` (0xDF).
@@ -248,4 +248,4 @@ done
 python3 scan-npc-usage.py  # itère sur quest-dumps/ et offline-quest-dumps/
 ```
 
-Scripts dans `./`.
+Scripts dans `../scripts/`.
