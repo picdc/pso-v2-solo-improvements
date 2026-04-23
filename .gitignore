@@ -1,0 +1,12 @@
+# Ghidra project files (17+ MB, reproducible via Ghidra)
+pso-dc-v2.gpr
+pso-dc-v2.lock
+pso-dc-v2.lock~
+pso-dc-v2.rep/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Scratch / temporary notes
+scratch
