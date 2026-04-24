@@ -536,3 +536,163 @@ Malgré cette erreur d'interprétation, ces découvertes restent solides :
 4. ⏳ **Implémentation** `$restock` reportée jusqu'à découverte du vrai compteur
 
 Plan complet de la session conservé hors-repo (dossier privé Claude Code).
+
+---
+
+## Session 2026-04-24 — Ghidra Phase C
+
+### Résultat Phase A (re-send 6x69 sur slot occupé)
+
+**Échec.** Implémenté `cc_restock` qui re-envoie `6x69 (command=3, slot=X, npc_type=Y)` sur le slot occupé. Effet en jeu : **le personnage du joueur se transforme en Matha et un ghost apparaît à la place de Matha**. Le client interprète `raw[4]=lobby_client_id=0` comme "cible de remplacement" quand le slot est déjà rempli.
+
+Patch retiré. Conclusion : le client ne refresh pas un NPC existant via 6x69, il faut un autre mécanisme.
+
+### Phase B — 3-way diff sur NOL (HUnewearl, npc_type 0)
+
+Dumps à `dumps/pso-ram-nol-{T0,T1,T2}.bin` (T0 = fresh, T1 = +1 Monomate + 4 kills, T2 = +2 Monomates). Instance NOL à `0x8CFBB870` (slot 3).
+
+Scripts : `../scripts/diff-nol-3way.py`, `../scripts/diff-nol-find7.py`.
+
+**Hypothèse réfutée : +0x2C / +0x32 étaient des counters Monomate.** En réalité :
+- Fresh : `0x10` (16, pas 10 comme la précédente session avec Matha)
+- T1 : `0x2C → 15`, `0x32 → 11` (delta `-1` et `-5` — corrélé aux 4 kills, pas aux Monomates)
+- T2 : `0x2C → 15`, `0x32 → 11` (stable — 2e Monomate ne les change pas)
+
+**Les 2 offsets sont tied aux kills d'ennemis, pas aux items.**
+
+Scans monotones `10→9→8` et `7→6→5` sur whole RAM → trop de faux positifs (zones audio 0x8C48Bxxx, particles 0x8CE70000). Seul candidat propre dans l'instance NOL : `+0x1B44 : 179→178→177` (déjà documenté comme byte lu par AI `cmp`, probablement frame/action counter).
+
+**Conclusion** : le counter n'est pas diffable. Passage à Ghidra (Phase C).
+
+### Phase C — Ghidra xrefs
+
+#### Xrefs sur `FUN_8c028430` (item copier, 28-byte stride)
+
+14 xrefs au total :
+
+**Cluster A** (connu = template preparer chain) :
+- `0x8c10bf7e..0x8c10bfe6` (5 jsr dans une boucle de preparer)
+- `0x8c10c038` (PTR_FUN pool)
+- `0x8c10c134..0x8c10c19c` (5 jsr dans une autre branche)
+- `0x8c10c200` (PTR_FUN pool = ref depuis FUN_8c10c04c)
+
+**Cluster B** (nouveau) :
+- `0x8c252f2e` (jsr dans `FUN_8c252f20`)
+- `0x8c253040` (PTR_FUN pool)
+
+#### Xrefs sur le buffer préparé `0x8C4E8838`
+
+3 xrefs :
+- `0x8c10c030` (connu, pool du preparer)
+- `0x8c10c1f8` (connu, pool du preparer)
+- `0x8c28db84` (**nouveau**, pool de `FUN_8c28db2e`)
+
+#### Fonctions décompilées (Cluster B)
+
+**`FUN_8c252f20`** — spawner d'entités génériques avec positions 3D, allocations d'objets, vtable calls. L'appel à `FUN_8c028430` y copie des données non-inventaire (probablement keyframes/particules). **Fausse piste pour l'inventaire NPC.**
+
+**`FUN_8c28db2e`** — init/reset de l'inventaire joueur à 30 slots :
+```c
+void FUN_8c28db2e(int param_1) {
+  (*(code *)PTR_FUN_8c28db88)(PTR_DAT_8c28db84 + param_1);
+  (*(code *)PTR_FUN_8c28db88)(PTR_DAT_8c28db84 + DAT_8c28db8c);
+  for (iVar3 = 0; iVar3 < 0x1e; iVar3 = iVar3 + 1) {
+    PTR_DAT_8c28db84[iVar3 * 0x1c + 4] = 0;
+    puVar1[iVar3 * 0x1c + 5] = 0xff;       // empty slot marker
+    *(undefined4 *)(puVar1 + iVar3 * 0x1c + 8) = 0;
+    puVar1[iVar3 * 0x1c + 7] = 0;
+    puVar1[iVar3 * 0x1c + 6] = 0;
+    (*(code *)puVar2)(puVar1 + iVar3 * 0x1c + 0xc);
+  }
+}
+```
+
+Pattern d'init : byte+0 = 0, byte+1 = **0xFF** (empty marker), bytes +2,+3 = 0, u32+4 = 0. 0x1E = 30 slots × 0x1C bytes = layout PlayerInventory PSO classique (30 items max).
+
+**Insight** : `0x8C4E8838` est **dual-purpose** — 5 slots pour le template NPC (écrits par le preparer), ET 30 slots pour l'inventaire joueur (écrits par cette fonction). Pas la live inventory per-NPC.
+
+### Phase C — carte complète du spawn path
+
+Chaîne de fonctions identifiée :
+
+```
+FUN_8c16df98 (spawner global, 4 jsr à FUN_8c10c04c pour 4 slots NPC)
+  → alloue 0x0C7C bytes (taille instance TObjPlayer) via FUN_8c122ac8(heap_ctx)
+  → FUN_8c10c04c(npc_type) prépare le template dans 0x8C4E8838
+  → FUN_8c01e920(instance, class_tag_string, 3, 6, prepared_buf)
+       initializes fields, ends with chain of sub-calls:
+         - FUN_8c020e38(instance, prepared_buf)             # stats setup
+         - FUN_8c01eec4(instance, prepared_buf)
+         - FUN_8c01eecc(instance, prepared_buf + 0x3C0)
+         - FUN_8c01fd90(instance, items_ptr, item_count)    # PTR_FUN_8c01eed0
+             - FUN_8c023f00(instance, items, count): assigne des IDs aux items
+             - FUN_8c023df0(instance, items, count): boucle add_item
+                 - FUN_8c023e44(instance, item_ptr):
+                     # condition: (item+4) & 8 != 0
+                     # item_obj = thunk_FUN_8c1635ac(item+8)
+                     # slot = item_obj->vtable[0x80]()
+                     # if slot free: instance[0xBCC + slot*4] = item_obj
+         - FUN_8c020e38 (stats setup, 19 entries)
+         - FUN_8c01eedc, FUN_8c01eee0 (misc field copies)
+```
+
+**Offsets dans l'instance (0x0C7C bytes total)** :
+
+| Offset | Contenu |
+|---|---|
+| +0x00 | ptr vers class name string ("TObjPlayer") |
+| +0x18 | vtable ptr (0x8C26C83C pour `$npc`) |
+| +0x20 | ushort = class (HUnewearl=1, FOmarl=6, etc.) |
+| +0x19C | ushort field from prepared_buf[1] |
+| +0x308 | u16 = 6 (set par FUN_8c16df98) |
+| +0x350 | u32 flag field (bit 0x200000 = add_item en cours, 0x40000 = iVar4==1 special) |
+| +0x384 | ushort counter (reset avant add_item loop) |
+| **+0xBCC** | **array de pointeurs vers item objects** (stride 4 bytes) |
+
+### Découverte clé — architecture inventaire NPC
+
+L'inventaire n'est PAS un array inline de 28-byte item structs dans l'instance. C'est un **array de pointeurs** (au offset `+0xBCC`) vers des **item objects** heap-alloués séparément (via `thunk_FUN_8c1635ac`). Chaque item object a sa propre vtable et son propre state interne.
+
+**MAIS** : FUN_8c023e44 (la fonction add_item) a un check `(item_template+4) & 8 != 0`. Seuls les items avec bit 3 du field `id` set (valeur 8 ou plus) sont installés :
+- Items 0-2 (Weapon/Frame/Unit) du template ont `id = 8` → **installés** (slots 2, 3, 6).
+- Items 3-4 (Monomate/Monofluid) du template ont `id = 0` → **skippés** (pas dans l'item array).
+
+**Les consommables ne sont donc PAS dans `instance + 0xBCC`.** Ils sont trackés ailleurs — endroit non identifié après exploration exhaustive.
+
+### Où les consommables NE sont PAS
+
+- ❌ Dans `instance + 0xBCC` (item object pointer array) — installation explicitement skippée par le flag check.
+- ❌ Dans le prepared buffer `0x8C4E8838` — c'est un template immuable (confirmé par 3 dumps).
+- ❌ Dans les offsets `+0x2C`, `+0x32`, `+0x3BD`, `+0x3C0`, `+0x3C2` de l'instance — tous testés et réfutés.
+- ❌ Dans aucun des 195 pointeurs heap de l'instance (scan par signature Monomate).
+- ❌ Dans aucun autre byte de l'instance `+0..+0x3000` avec pattern monotone T0→T1→T2 correlé aux uses.
+
+### Hypothèses pour expliquer "NPCs arrêtent de soigner"
+
+Puisque le counter n'est pas trouvé par diff ni par tracing du spawn path, possibilités :
+
+1. **Pas de counter strict** — l'AI utilise une probabilité basée sur HP ratio + cooldown. Observation "NPCs arrêtent" = cooldown très long ou probabilité qui chute avec le temps.
+2. **Counter dans un array global** indexé par NPC slot, alloué séparément de l'instance.
+3. **Counter dans le buffer préparé à un offset qu'on n'a pas trouvé** (par exemple zone +0x3C0..+0x3FF).
+4. **Tracking par animations** — +0xF0/+0x102/+0x122/+0x125 changent lors d'un Monomate use, pourraient être animation state. +0x125 passe de 153 à 0 entre T1 et T2, consistent avec "heal remaining to apply" (Monomate heal ~150 HP).
+
+### Conclusion — `$restock` en pause
+
+Après 3 phases (re-send 6x69, diff RAM, Ghidra), on a une carte complète du **spawn path** mais pas de la **consumable use path**. La piste `$restock` demanderait :
+- Soit une session hardware-watchpoint GDB pour attraper l'instruction de décrement (complexe sur SH-4/Flycast).
+- Soit un test live exhaustif (vider complètement les consommables d'un NPC et observer comment le jeu empêche les use suivants).
+- Soit un pivot (forcer `id=8` sur Monomate pour qu'il soit installé dans le pointer array — nouveau path à valider).
+
+### État des scripts/dumps
+
+**Scripts créés (dans `../scripts/`)** :
+- `diff-nol-5mates.py` — diff binaire T0 vs 5mates (session initiale)
+- `diff-nol-3way.py` — 3-way diff T0/T1/T2 (cette session)
+- `diff-nol-find7.py` — scan RAM pour patterns 7→6→5 ou 10→9→8
+
+**Dumps créés (dans `../dumps/`)** :
+- `pso-ram-nol-INIT.bin`, `pso-ram-nol-5mates.bin` (2026-04-23)
+- `pso-ram-nol-T0.bin`, `pso-ram-nol-T1.bin`, `pso-ram-nol-T2.bin` (2026-04-24)
+
+**Reprise possible** : les 5 dumps + les 3 scripts permettent de refaire n'importe quelle analyse offline sans relancer le jeu.
+
