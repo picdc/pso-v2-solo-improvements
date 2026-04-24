@@ -10,3 +10,6 @@ __pycache__/
 
 # Scratch / temporary notes
 scratch
+
+# CDI build workspace (extracted tracks + intermediate files, reproducible from EP CDI)
+cdi-work/
