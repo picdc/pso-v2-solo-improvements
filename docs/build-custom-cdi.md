@@ -22,7 +22,7 @@ For **drop tables**, the native `.afs` files on the disc are NOT encrypted (they
 | Feature | Delivery mechanism | Status |
 |---|---|---|
 | NoWeaponDrop patch | Modified `pso_patcher` boot-disc (adds 1 entry in `patches.h`) | Design validated, build pending KOS toolchain setup |
-| Custom drop tables (offline) | Modified EP CDI with replaced `ITEMRT.AFS` | Conversion path validated, ISO rebuild not tested |
+| Custom drop tables (offline) | Modified EP CDI with replaced `ITEMRT.AFS` via in-place Mode 2 Form 1 sector patch | ✅ Validated end-to-end (2026-04-24) — `cdi-work/pso-v2-solo-custom.cdi` is playable |
 | Custom drop tables (online) | newserv's `rare-table-v2.json` — server-side | Already deployed |
 
 The user boots the **patcher disc**, swaps to a PSO (vanilla or EP) GD-ROM/CDI, gets NoWeaponDrop activated in RAM. Drop tables come from whichever PSO disc they insert (vanilla = Sega rates, EP = EP-modified rates, our-modified-EP = our redesigned rates).
@@ -93,82 +93,35 @@ cd mksdiso
 - Die while holding a weapon → weapon does **not** drop on the ground.
 - Repeat without our modified patcher as a control → weapon drops on death as usual.
 
-## Part 2 — Custom drop tables on EP CDI
+## Part 2 — Custom drop tables on EP CDI (in-place Mode 2 Form 1 patch)
 
-This track modifies data files on the Aleron Ives Enhancement Pack CDI (or any PSOv2 CDI) to swap the rare drop table.
+**Validated end-to-end 2026-04-24.** This track produces a playable modified EP CDI in **a few minutes** with no full extract-rebuild cycle.
 
 ### 2.1 Prerequisites
 
-- EP CDI at `~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi` (520 MB). Community-distributed, not in this repo.
-- `cdirip` (built at `cdirip/cdirip`).
-- `mksdiso` and helpers (`scramble`, `isofix`) at `mksdiso/bin/`.
+- EP CDI at `~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi` (813 MB). Community-distributed, not in this repo.
 - `newserv` built at `newserv/build/newserv`.
-- `genisoimage` / `mkisofs` (Linux ISO build tools).
 - `python3` 3.11+.
+- That's it. No `cdirip`/`mksdiso`/`genisoimage` rebuild chain needed for the drops-only case.
 
-### 2.2 Extract the CDI tracks
+### 2.2 Why this works — the insight
+
+PSO v2 EP's `ITEMRT.AFS` (rare drop table, 606208 bytes) lives in **Mode 2 Form 1** sectors inside the CDI file. Each 2336-byte sector contains:
+```
++0    8-byte subheader  (00 00 08 00 00 00 08 00 — file=0 chan=0 submode=data)
++8    2048-byte user data
++2056 4-byte EDC + 276-byte ECC (280 bytes trailing)
+```
+
+The AFS file starts at CDI byte offset **0x27E40400** (first sector) and spans **296 consecutive sectors**. Since `newserv convert-rare-item-set JSON→AFS` produces an AFS of the **same total size** (606208 bytes), we can overwrite only the 2048 user-data bytes of each sector **in-place** without shifting any LBA, without touching the ISO9660 filesystem TOC, and without recomputing any sector checksums that Flycast never verifies.
+
+For a physical CD-R burn, EDC/ECC would need recomputation (hardware readers verify them). Out of scope for Flycast.
+
+### 2.3 Generate the new `ITEMRT.AFS`
 
 ```bash
 cd .
-mkdir -p cdi-work/stage1-extract
-cd cdi-work/stage1-extract
-../../cdirip/cdirip ~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi -iso
-# Expect: tdata01.iso (192 MB, DreamPassport selfboot), tdata02.iso (497 MB, PSO game track).
-```
-
-Confirm : `file tdata02.iso` reports `Sega Dreamcast disc image: "PSO VER.2" (MK-51193)`.
-
-### 2.3 Extract `ITEMRT.AFS` from the PSO data track
-
-The PSO track uses **GD-ROM pregap addressing** : LBAs in the PVD are offset by the pregap (empirically **105000** for EP). Standard `isoinfo` fails because of this. Use the Python extractor :
-
-```python
-import struct
-from pathlib import Path
-
-PREGAP = 105000
-SRC = Path('tdata02.iso')
-DST = Path('../stage2-disc')
-DST.mkdir(exist_ok=True)
-
-def read_dir(f, lba, size):
-    f.seek((lba - PREGAP) * 2048)
-    data = f.read(size)
-    out = []
-    idx = 0
-    while idx < len(data):
-        rec_len = data[idx]
-        if rec_len == 0:
-            idx = (idx + 2048) & ~0x7FF
-            if idx >= len(data):
-                break
-            continue
-        name_len = data[idx + 32]
-        name = data[idx + 33 : idx + 33 + name_len].decode('ascii', errors='replace')
-        extent = struct.unpack('<I', data[idx+2:idx+6])[0]
-        sz = struct.unpack('<I', data[idx+10:idx+14])[0]
-        is_dir = bool(data[idx+25] & 0x02)
-        out.append((name, extent, sz, is_dir))
-        idx += rec_len
-    return out
-
-with SRC.open('rb') as f:
-    root = read_dir(f, 105023, 2048)
-    for name, ext, sz, is_dir in root:
-        if is_dir and name == 'PSO':
-            pso = read_dir(f, ext, sz)
-            for n, e, s, d in pso:
-                if n.upper().startswith('ITEMRT.AFS'):
-                    f.seek((e - PREGAP) * 2048)
-                    (DST / n.rstrip(';1')).write_bytes(f.read(s))
-                    print(f'Extracted PSO/{n}')
-```
-
-### 2.4 Generate the new `ITEMRT.AFS`
-
-```bash
-cd .
-# Strip multi-drop monsters (native .afs takes only 1 per monster)
+# Strip multi-drop monsters (native .afs supports only 1 drop per monster)
 python3 scripts/collapse-rare-table-monsters.py \
     data/rare-table-v2-redesigned.json \
     data/rare-table-v2-redesigned.cdi.json
@@ -178,23 +131,64 @@ python3 scripts/collapse-rare-table-monsters.py \
 cd newserv
 ./build/newserv convert-rare-item-set \
     ../data/rare-table-v2-redesigned.cdi.json \
-    ../cdi-work/stage2-disc/ITEMRT.AFS
+    ../cdi-work/ITEMRT.AFS
 ```
 
-**Validated 2026-04-24** : round-trip `ITEMRT.AFS → JSON → ITEMRT.AFS` produces a file with same size as original (606 208 bytes) but different size-field padding. PSO reads AFS via its TOC so padding difference is inert.
+The output `cdi-work/ITEMRT.AFS` must be exactly 606208 bytes. Verify :
+```bash
+wc -c cdi-work/ITEMRT.AFS    # 606208
+head -c 4 cdi-work/ITEMRT.AFS | xxd    # 00000000: 4146 5300    AFS.
+```
 
-### 2.5 Rebuild the CDI
+### 2.4 Patch the CDI directly
 
-> **TODO** : not fully validated. The rebuild chain involves `genisoimage` + a Dreamcast-specific post-processing (IP.BIN preservation, GD-ROM pregap handling). Options to investigate :
-> - `mksdiso -k <iso>` — Katana mode, supposed to produce a bootable CDI from an ISO. Documentation sparse.
-> - Manual approach : extract all files from `tdata02.iso` preserving paths → replace `ITEMRT.AFS` → rebuild with `genisoimage -C <session_start,track_start>` → wrap with `mksdiso -k`.
-> - Do a "no-modification roundtrip" first (extract → rebuild → boot) to validate the toolchain is correct before adding our modification.
+```bash
+cd .
+python3 scripts/patch-itemrt-in-cdi.py \
+    ~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi \
+    cdi-work/ITEMRT.AFS \
+    cdi-work/pso-v2-solo-custom.cdi
+# Expected output: "✅ Wrote 606,208 bytes across 296 sectors"
+```
 
-### 2.6 Verification
+The script (`scripts/patch-itemrt-in-cdi.py`) validates the subheader pattern at every sector boundary before writing. If the EP CDI's layout shifts (different version, different build), it aborts instead of corrupting the file.
 
-- Load the custom CDI in Flycast.
-- Play offline, tuer 20-30 ennemis dans une section précise (ex : Skyly, Hunter-only per notre redesign).
-- Drops observés doivent matcher les rates de `docs/pso-v2-loot-review-table.md`.
+### 2.5 Verification
+
+**Roundtrip (automated check)** — extract the modified CDI and confirm our AFS comes out :
+```bash
+mkdir -p cdi-work/roundtrip
+cd cdi-work/roundtrip
+../../cdirip/cdirip ../pso-v2-solo-custom.cdi . -iso
+# After extraction, the ITEMRT.AFS inside tdata02.iso (at file offset 0x1782A000)
+# should match cdi-work/ITEMRT.AFS byte-for-byte.
+```
+
+Python one-liner to confirm :
+```bash
+python3 -c "
+import sys
+with open('cdi-work/roundtrip/tdata02.iso','rb') as f:
+    f.seek(0x1782A000); extracted = f.read(606208)
+with open('cdi-work/ITEMRT.AFS','rb') as f:
+    source = f.read()
+print('Match:', extracted == source)
+"
+# Expected: Match: True
+```
+
+**In-game check** — load `cdi-work/pso-v2-solo-custom.cdi` in Flycast :
+- Offline play (no newserv), Forest 1, section Skyly.
+- Kill 30-50 enemies, record rare drops.
+- Compare against `docs/pso-v2-loot-review-table.md` — should match Hunter-only distribution (no Force or Ranger rares in Skyly).
+
+If in-game drops match the expected rates, the full chain is validated.
+
+### 2.6 (Optional) Burn to CD-R
+
+The patched CDI has **stale EDC/ECC** in the ITEMRT.AFS sectors (280 trailing bytes per sector were not recomputed). Flycast ignores these, but a real Dreamcast reading a CD-R may reject the disc or fail to read the drop table cleanly.
+
+To burn physically, add an EDC/ECC recompute pass (not yet implemented in this repo — would require a small Python routine computing CRC-32 EDC + Reed-Solomon ECC per sector, applied only to the 296 modified sectors). Out of scope for v1 ; noted as a future enhancement.
 
 ## Part 3 — Putting it together for a release
 
@@ -228,6 +222,7 @@ Do redistribute :
 - `scripts/patch-noweapondrop-static.py` — **NOT RECOMMENDED** for CDI use (kept as reference for the RAM-dump case, but PSO's self-encryption makes static CDI patching infeasible)
 - `data/rare-table-v2-redesigned.json` — source drop-table redesign
 - `data/rare-table-v2-redesigned.cdi.json` — collapsed to 1-drop-per-monster (generated by collapse script)
+- `scripts/patch-itemrt-in-cdi.py` — in-place Mode 2 Form 1 sector-aware patcher (Part 2.4)
 - `pso_patcher/patcher/patches.h` — where the NoWeaponDrop entry will be added (Part 1.2)
 - `pso_patcher/patcher/patch.S` — SH-4 assembly for the in-RAM patch loop
 - `newserv/system/client-functions/NoWeaponDrop/NoWeaponDrop.2___.patch.s` — reference spec of the SH-4 patch (decoded to the u32 constant `0xE001000B` for pso_patcher use)
