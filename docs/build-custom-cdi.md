@@ -1,69 +1,132 @@
-# Runbook — build a custom PSO v2 DC CDI
+# Runbook — build a custom PSO v2 DC "solo edition" release
 
 _Last updated: 2026-04-24_
 
-This runbook describes how to produce a custom Phantasy Star Online Ver.2 Dreamcast CDI that bakes in :
-- **NoWeaponDrop** patch applied statically to the PSO binary (no runtime AutoPatches needed).
-- **Custom rare drop tables** (`ITEMRT.AFS`) — the `rare-table-v2-redesigned.json` output, collapsed to PSO's native 1-drop-per-monster constraint.
+Distributable package for Phantasy Star Online Ver.2 Dreamcast that combines:
+- **NoWeaponDrop** applied in RAM via the **Sylverant PSO Patcher boot-disc** (no redistribution of PSO itself).
+- **Custom rare drop tables** (`ITEMRT.AFS` generated from `rare-table-v2-redesigned.json`) for offline play, either bundled into an Aleron Ives EP-derived CDI or via newserv server-side override.
 
-Source CDI : the Aleron Ives **Enhancement Pack** selfboot disc (`IVES_PSOV2_US_R2_EP.cdi`). The custom drops are layered on top of EP (our redesign uses EP's Ludicrous rates as input).
+Network : unchanged. DreamPi/DNS handles redirection to the private newserv when the user plays online.
 
-Network connection is **unchanged** — the CDI still connects to a private newserv via DreamPi/DNS (no IP patching in the binary).
+## Architecture overview
 
-> **Status** : path for drop-table modification is validated end-to-end. Path for static NoWeaponDrop patching is **blocked** (signature not found in extracted 1ST_READ.BIN / 2_DP.BIN — PSO binary likely loaded via selfboot-specific mechanism we haven't fully reverse-engineered yet). See §"Known blockers" at the end.
+PSO v2 DC is **self-encrypted on disc**. The executable that contains the NoWeaponDrop reader function at RAM address `0x8C02BBA0` only exists in decrypted form in RAM, after PSO's own bootstrap runs. This has two concrete consequences:
 
-## Prerequisites
+1. **Static binary patching of the CDI is not viable** — the reader signature `04 D0 4E 03 04 D0 09 23 …` is nowhere in the unscrambled 1ST_READ.BIN or 2_DP.BIN of an Aleron Ives EP CDI. The bytes don't exist on disc at all, only in the post-decryption RAM image. I tried, it failed (see §"History — what didn't work").
+2. **RAM-time patching via `pso_patcher` is the right approach** — the Sylverant PSO Patcher is a Dreamcast boot-disc that waits for PSO's self-decryption to complete (via a trigger address + pattern match) and then injects our patch bytes at the correct RAM address. This is exactly the mechanism newserv's AutoPatches use, but delivered via a standalone boot-disc so no server connection is needed.
 
-Installed tools :
-- `cdirip` (built at `cdirip/cdirip` in this repo).
-- `mksdiso` and its helpers (`scramble`, `isofix`, etc.) at `mksdiso/bin/`.
+For **drop tables**, the native `.afs` files on the disc are NOT encrypted (they live in the ISO filesystem and are loaded as data). They can be replaced directly on a modified CDI. This is tractable and already partially validated.
+
+## Two parallel tracks
+
+| Feature | Delivery mechanism | Status |
+|---|---|---|
+| NoWeaponDrop patch | Modified `pso_patcher` boot-disc (adds 1 entry in `patches.h`) | Design validated, build pending KOS toolchain setup |
+| Custom drop tables (offline) | Modified EP CDI with replaced `ITEMRT.AFS` | Conversion path validated, ISO rebuild not tested |
+| Custom drop tables (online) | newserv's `rare-table-v2.json` — server-side | Already deployed |
+
+The user boots the **patcher disc**, swaps to a PSO (vanilla or EP) GD-ROM/CDI, gets NoWeaponDrop activated in RAM. Drop tables come from whichever PSO disc they insert (vanilla = Sega rates, EP = EP-modified rates, our-modified-EP = our redesigned rates).
+
+## Part 1 — pso_patcher with NoWeaponDrop baked in
+
+### 1.1 Prerequisites
+
+- Sylverant PSO Patcher source at `pso_patcher/` (this repo).
+- KallistiOS (KOS) + `sh-elf` cross-compiler for Dreamcast. **Not installed on our dev machine** as of 2026-04-24 ; setup reference : https://dreamcast.wiki/Getting_Started_with_Dreamcast_development.
+- Burning chain : a blank CD-R, a working DC-compatible burner, or Flycast for testing without physical media.
+
+### 1.2 Modification — add NoWeaponDrop entry
+
+File : `pso_patcher/patcher/patches.h`
+
+The patches table for PSO v2 US (index 4) currently has 9 entries. Array size is 23 u32 (count + 11 × addr/value pairs), so **2 slots are free** in the non-battle-music variant (`patch_tables[4]`).
+
+**Diff to apply** in `patch_tables[4]` :
+```diff
+     /* PSOv2 US -- HL Check + Maps */
+     {
+-        9,
++        10,
+         0x8C23859C, 0xE000000B, 0x8C32FED0, 0x8C0081FC, 0x8C32FED4, 0x00000006,
+         0x8C32FEE0, 0x8C00822C, 0x8C32FEE4, 0x00000006, 0x8C32FEE8, 0x8C00825C,
+         0x8C32FEEC, 0x00000006, 0x8C32FEF0, 0x8C00828C, 0x8C32FEF4, 0x00000006,
+-        0x00000000, 0x00000000, 0x00000000, 0x00000000
++        0x8C02BBA0, 0xE001000B, 0x00000000, 0x00000000
+     },
+```
+
+Where `0xE001000B` encodes the 4-byte SH-4 little-endian instructions `rts; mov #1, r0` (the bytes `0B 00 01 E0` at target address). Match exactly the `.patch.s` behaviour from `newserv/system/client-functions/NoWeaponDrop/NoWeaponDrop.2___.patch.s`.
+
+**For the battle-music variant** (`patch_tables2[4]`), the array is full (11/11 patches). To include NoWeaponDrop there, either :
+- Enlarge the array declaration from `[23]` to `[25]` (and patch `patch.S`'s `_patches` label to accept 12) — most flexible.
+- Drop the battle-music patch (2 slots, lines with `0x8C336860 / 0x8C347D48 / 0x8C336874 / 0x8C347D52`) — easy but removes a feature.
+
+Recommended : go with the non-battle-music variant only for the initial release. Users get NoWeaponDrop by pressing `A` at the launch prompt (standard patcher behavior : `Start` = all patches, `A` = no music patch).
+
+For PSO v2 JP and PSO v2 EU (indexes 3 and 5) : the address `0x8C02BBA0` may differ by locale. Verify against the respective `.patch.s` files in `newserv/system/client-functions/NoWeaponDrop/` or by reverse-engineering each version's binary. If uniform, add the same entry ; if not, per-version addresses needed.
+
+### 1.3 Build
+
+```bash
+cd pso_patcher
+# Set up KOS environment first (see KOS wiki)
+make
+# Output: pso_patcher/loader/1ST_READ.BIN (scrambled, ready for burn)
+```
+
+### 1.4 Produce the boot-disc CDI
+
+`pso_patcher` itself produces a `1ST_READ.BIN` + a small IP.BIN. Wrap into a bootable CDI using mksdiso's selfboot mode :
+
+```bash
+# (paths approximate, see mksdiso's README)
+cd mksdiso
+./bin/mksdiso -h <folder with 1ST_READ.BIN and other artifacts> pso-patcher-nwd.iso
+# Then convert ISO to CDI if needed using burncdi or cdi4dc.
+```
+
+### 1.5 Verification
+
+- Burn the patcher CDI to a CD-R, or load in Flycast.
+- Boot patcher → swap in a PSOv2 US disc → press `A` at the patch prompt (to select non-battle-music variant with NoWeaponDrop).
+- Game boots, enters a freeplay session.
+- Die while holding a weapon → weapon does **not** drop on the ground.
+- Repeat without our modified patcher as a control → weapon drops on death as usual.
+
+## Part 2 — Custom drop tables on EP CDI
+
+This track modifies data files on the Aleron Ives Enhancement Pack CDI (or any PSOv2 CDI) to swap the rare drop table.
+
+### 2.1 Prerequisites
+
+- EP CDI at `~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi` (520 MB). Community-distributed, not in this repo.
+- `cdirip` (built at `cdirip/cdirip`).
+- `mksdiso` and helpers (`scramble`, `isofix`) at `mksdiso/bin/`.
 - `newserv` built at `newserv/build/newserv`.
-- `python3` (3.11+ assumed).
-- `isoinfo` (system package `cdrtools` or `genisoimage` on most distros).
-- `genisoimage` or `mkisofs` (same package family) — for ISO rebuild.
+- `genisoimage` / `mkisofs` (Linux ISO build tools).
+- `python3` 3.11+.
 
-Source files :
-- EP CDI at `~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi` (520 MB). This is the Aleron Ives selfboot release (April 2015), downloadable from the community torrent / psopalace.funurl.com.
-- `data/rare-table-v2-redesigned.json` — our custom drop table (this repo).
-
-Work directory layout used below :
-```
-cdi-work/
-├── stage1-extract/     # cdirip output: tdata01.iso + tdata02.iso
-├── stage2-disc/        # extracted files from the data track (1ST_READ, ITEMRT.AFS, ...)
-├── stage3-iso-root/    # modified file tree to rebuild the ISO
-└── output/             # final custom CDI
-```
-
-## Procedure
-
-### Step 1 — Extract the CDI tracks
+### 2.2 Extract the CDI tracks
 
 ```bash
 cd .
 mkdir -p cdi-work/stage1-extract
 cd cdi-work/stage1-extract
 ../../cdirip/cdirip ~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi -iso
-# Outputs: tdata01.iso (192 MB, DreamPassport/selfboot session) and tdata02.iso (497 MB, PSO game track).
+# Expect: tdata01.iso (192 MB, DreamPassport selfboot), tdata02.iso (497 MB, PSO game track).
 ```
 
-Verify :
-```bash
-file tdata01.iso tdata02.iso
-# tdata02.iso should report: 'Sega Dreamcast disc image: "PSO VER.2" (MK-51193, V1.004) (2048-byte sectors)'
-```
+Confirm : `file tdata02.iso` reports `Sega Dreamcast disc image: "PSO VER.2" (MK-51193)`.
 
-### Step 2 — Extract files from the PSO data track
+### 2.3 Extract `ITEMRT.AFS` from the PSO data track
 
-The data track (`tdata02.iso`) starts with a 0x8000-byte IP.BIN followed by an ISO9660 filesystem. PSO on Dreamcast uses **GD-ROM pregap addressing** : LBAs in the filesystem PVD are offset by the pregap (computed at **105000** for EP). Standard `isoinfo` fails because of this ; use a custom Python extractor.
+The PSO track uses **GD-ROM pregap addressing** : LBAs in the PVD are offset by the pregap (empirically **105000** for EP). Standard `isoinfo` fails because of this. Use the Python extractor :
 
-```bash
-mkdir -p ../stage2-disc
-python3 <<'EOF'
+```python
 import struct
 from pathlib import Path
 
-PREGAP = 105000  # verified empirically for EP CDI; re-check for other discs
+PREGAP = 105000
 SRC = Path('tdata02.iso')
 DST = Path('../stage2-disc')
 DST.mkdir(exist_ok=True)
@@ -83,164 +146,90 @@ def read_dir(f, lba, size):
         name_len = data[idx + 32]
         name = data[idx + 33 : idx + 33 + name_len].decode('ascii', errors='replace')
         extent = struct.unpack('<I', data[idx+2:idx+6])[0]
-        file_size = struct.unpack('<I', data[idx+10:idx+14])[0]
+        sz = struct.unpack('<I', data[idx+10:idx+14])[0]
         is_dir = bool(data[idx+25] & 0x02)
-        out.append((name, extent, file_size, is_dir))
+        out.append((name, extent, sz, is_dir))
         idx += rec_len
     return out
 
 with SRC.open('rb') as f:
-    # Root dir at LBA 105023 (from PVD), size 2048 bytes
     root = read_dir(f, 105023, 2048)
-    for name, extent, size, is_dir in root:
-        if name in ('\x00', '\x01'):  # self / parent
-            continue
-        if name == 'PSO':
-            pso = read_dir(f, extent, size)
+    for name, ext, sz, is_dir in root:
+        if is_dir and name == 'PSO':
+            pso = read_dir(f, ext, sz)
             for n, e, s, d in pso:
-                if any(kw in n.upper() for kw in ('ITEMRT.AFS', 'ITEMPT.AFS', 'ITEMPMT.PRS')):
+                if n.upper().startswith('ITEMRT.AFS'):
                     f.seek((e - PREGAP) * 2048)
                     (DST / n.rstrip(';1')).write_bytes(f.read(s))
                     print(f'Extracted PSO/{n}')
-        elif name.upper() in ('1ST_READ.BIN;1', '2_DP.BIN;1'):
-            f.seek((extent - PREGAP) * 2048)
-            (DST / name.rstrip(';1')).write_bytes(f.read(size))
-            print(f'Extracted {name}')
-EOF
 ```
 
-Expected extracted files in `stage2-disc/` :
-- `1ST_READ.BIN` (157 KB — selfboot loader)
-- `2_DP.BIN` (2.85 MB — DreamPassport loader)
-- `ITEMRT.AFS` (592 KB — rare drop table)
-- `ITEMPT.AFS` (672 KB — common drop probabilities)
-- `ITEMPMT.PRS` (9 KB — item parameters)
-
-Also preserve IP.BIN :
-```bash
-dd if=../stage1-extract/tdata02.iso of=../stage2-disc/IP.BIN bs=2048 count=16
-```
-
-### Step 3 — [BLOCKED] Unscramble and patch 1ST_READ.BIN
-
-**Known blocker** : the NoWeaponDrop reader signature (`04 D0 4E 03 04 D0 09 23 38 23 1A 31 01 71 0B 00 …`) is not present in `1ST_READ.BIN` nor `2_DP.BIN`, before or after descrambling with `mksdiso/bin/scramble -d`. The PSO binary that contains this function must be loaded through a mechanism we haven't identified (probably an AFS archive or a PRS-compressed blob loaded at runtime). Until this is resolved, the NoWeaponDrop static patch cannot be applied to this CDI.
-
-Expected workflow once resolved (reference) :
-```bash
-../../mksdiso/bin/scramble -d 1ST_READ.BIN 1ST_READ.UNSCRAMBLED.BIN
-python3 ../../scripts/patch-noweapondrop-static.py 1ST_READ.UNSCRAMBLED.BIN 1ST_READ.UNSCRAMBLED.PATCHED.BIN
-../../mksdiso/bin/scramble 1ST_READ.UNSCRAMBLED.PATCHED.BIN 1ST_READ.BIN
-```
-
-The patch script (`scripts/patch-noweapondrop-static.py`) locates a unique 28-byte signature and overwrites 4 bytes with `rts; mov #1, r0` (SH-4 little-endian `0B 00 01 E0`).
-
-**To unblock** : identify which disc file contains the PSO main executable (reader function at RAM `0x8C02BBA0` in a running session). Candidates to investigate : scan every `.AFS` / `.PRS` archive for the 4-byte signature `04 D0 4E 03` ; or decompress large `.PRS` files (e.g. `ITEMRTT.PRS` at 1 MB) ; or check how the Aleron Ives selfboot wrapper hands control to PSO.
-
-### Step 4 — Collapse multi-drop monsters in the redesigned JSON
-
-PSO's native `.afs` rare-drop format supports only **one drop per (monster, section, difficulty)**. Boxes can have multiple drops. Our redesigned JSON has multi-drops for 352 monsters — they must be collapsed to the first drop.
+### 2.4 Generate the new `ITEMRT.AFS`
 
 ```bash
 cd .
+# Strip multi-drop monsters (native .afs takes only 1 per monster)
 python3 scripts/collapse-rare-table-monsters.py \
     data/rare-table-v2-redesigned.json \
     data/rare-table-v2-redesigned.cdi.json
-# Expected : "Collapsed 352 monster entries, removed 508 extra drops"
-```
+# Expected: "Collapsed 352 monster entries, removed 508 extra drops"
 
-If you skip this step, `convert-rare-item-set` will `runtime_error` (cf. `newserv/src/RareItemSet.cc:179-197`).
-
-### Step 5 — Generate `ITEMRT.AFS` from the collapsed JSON
-
-```bash
+# Convert JSON → AFS using newserv
 cd newserv
 ./build/newserv convert-rare-item-set \
     ../data/rare-table-v2-redesigned.cdi.json \
     ../cdi-work/stage2-disc/ITEMRT.AFS
-# The new ITEMRT.AFS replaces the one extracted in step 2.
 ```
 
-Sanity check : output size should be similar to the original (≈ 600 KB). Byte-level identical is not expected (newserv uses slightly different padding for AFS size fields), but both are valid AFS files.
+**Validated 2026-04-24** : round-trip `ITEMRT.AFS → JSON → ITEMRT.AFS` produces a file with same size as original (606 208 bytes) but different size-field padding. PSO reads AFS via its TOC so padding difference is inert.
 
-Verification roundtrip : `AFS → JSON → AFS` on the **original** EP `ITEMRT.AFS` does NOT produce a byte-identical file (the padding difference above). This is expected. The game reads AFS via its TOC, so the padding difference is inert.
+### 2.5 Rebuild the CDI
 
-### Step 6 — [OUT OF SCOPE] Common drop probabilities
+> **TODO** : not fully validated. The rebuild chain involves `genisoimage` + a Dreamcast-specific post-processing (IP.BIN preservation, GD-ROM pregap handling). Options to investigate :
+> - `mksdiso -k <iso>` — Katana mode, supposed to produce a bootable CDI from an ISO. Documentation sparse.
+> - Manual approach : extract all files from `tdata02.iso` preserving paths → replace `ITEMRT.AFS` → rebuild with `genisoimage -C <session_start,track_start>` → wrap with `mksdiso -k`.
+> - Do a "no-modification roundtrip" first (extract → rebuild → boot) to validate the toolchain is correct before adding our modification.
 
-We do **not** modify `ITEMPT.AFS` (common item probabilities) in this pass. The EP CDI already has tweaked common rates ; our redesign only adjusts rare drops. If you want to touch commons, that's a separate effort :
-1. Extract / convert `ITEMPT.AFS` via `newserv convert-common-item-set` (if available) or similar.
-2. Modify.
-3. Replace in `stage2-disc/`.
+### 2.6 Verification
 
-### Step 7 — Rebuild the ISO data track
+- Load the custom CDI in Flycast.
+- Play offline, tuer 20-30 ennemis dans une section précise (ex : Skyly, Hunter-only per notre redesign).
+- Drops observés doivent matcher les rates de `docs/pso-v2-loot-review-table.md`.
 
-Assemble a directory tree with the **entire original disc content** plus our replacements (new `ITEMRT.AFS`, new `1ST_READ.BIN` once unblocked). The simplest approach : do a full extract of tdata02.iso (all files, not just the ones in Step 2), then overwrite the files we changed.
+## Part 3 — Putting it together for a release
 
-> **TODO** : write a helper script (`scripts/extract-tdata-full.py`) that walks every directory on the disc and writes each file to `stage3-iso-root/` preserving paths. Currently the runbook only extracts the files we directly modify.
+The simplest distributable package :
 
-Then rebuild with `mkisofs` / `genisoimage` :
-```bash
-cd cdi-work
-genisoimage -o stage3.iso \
-    -V IVES_PSOV2_US_R2_EP \
-    -l -C "<session_start,track_start>" -r \
-    stage3-iso-root/
-```
+1. **Modified pso_patcher CDI** (our build from Part 1) — handles NoWeaponDrop for any PSOv2 GD-ROM/CDI.
+2. **Scripts + redesign JSON** — for users who want to build their own modified EP CDI with custom drops (Part 2).
+3. **DreamPi server config pointer** — for users who want to connect to the private newserv (existing [docs/dc-dreampi-setup.md](dc-dreampi-setup.md)).
 
-The `-C` values must be read from the original ISO — extract them via `isoinfo -d -i tdata02.iso`. For a Dreamcast disc this gets complicated because GD-ROM has two sessions ; standard `mkisofs` produces a single-session ISO.
+Do **not** redistribute :
+- PSO v2 GD-ROM/CDI contents (copyrighted by Sega).
+- The Aleron Ives Enhancement Pack CDI (community distribution, users fetch it themselves from psopalace).
 
-> **TODO** : validate the rebuild toolchain end-to-end by doing a full **no-modification roundtrip** first : extract → repackage → CDI → boot in Flycast. If the roundtrip produces a working disc, the toolchain is correct.
+Do redistribute :
+- Modified `pso_patcher` binary (1ST_READ.BIN + IP.BIN wrapper) — GPLv3, just update README with credits.
+- Scripts in `scripts/`.
+- Redesign JSON in `data/`.
+- This runbook.
 
-### Step 8 — Repack into a CDI
+## History — what didn't work
 
-```bash
-../mksdiso/bin/mksdiso -k stage3.iso output/pso-v2-solo-custom.cdi
-```
+**Static patching of 1ST_READ.BIN in the extracted EP CDI** : we tried to locate the NoWeaponDrop reader signature (`04 D0 4E 03 04 D0 09 23 …`) in the CDI's `1ST_READ.BIN` and `2_DP.BIN`, scrambled and descrambled, with no success. Eventually understood that PSO v2 is **self-encrypted on disc** — the reader function only exists in cleartext in RAM after PSO's bootstrap runs. Patching the on-disc binary statically is not viable.
 
-> **TODO** : confirm exact CLI of `mksdiso -k` (the readme in `mksdiso/` may have details we haven't documented yet).
+**`mksdiso/bin/scramble -d`** on `1ST_READ.BIN` : the result looks descrambled (no more NOP padding) but is still un-executable-looking data. This is normal ; the Dreamcast CDI's scramble is symmetric, and the "scrambled" form on disc is only a small transformation. The real executable is still encrypted by PSO itself and only materializes in RAM.
 
-## Verification
-
-1. **AFS roundtrip sanity** : `newserv convert-rare-item-set ITEMRT.AFS /tmp/check.json` then re-convert JSON back to AFS — both AFS files should have the same size (606208 bytes for EP). **Validated 2026-04-24**.
-2. **Toolchain roundtrip** : extract CDI → rebuild CDI without any modification → boots in Flycast with identical behaviour to the original. **TODO** (step 7 blocker).
-3. **NoWeaponDrop activation** : once the static patch path is unblocked, in Flycast, kill the player while holding a weapon → it should not drop. Run a parallel test with the original CDI to confirm the behaviour difference.
-4. **Drop table activation (offline)** : in Flycast, play offline (no newserv) in Forest 1 or similar zone, kill 50 enemies in a specific section ID (e.g. Skyly for Hunter-only per our redesign), verify drops match the expected rates from `docs/pso-v2-loot-review-table.md`.
-5. **Drop table activation (online)** : connect to newserv via DreamPi ; drops should come from newserv's `rare-table-v2.json` (server-side overrides the CDI's `ITEMRT.AFS`). The CDI-side change is purely a fallback for offline play.
-6. **Network** : verify `IP.BIN` and `1ST_READ.BIN` contain no hardcoded IP — we haven't introduced any network patches.
-
-## Troubleshooting
-
-**"Cannot open the file as archive" on tdata02.iso with 7z** : expected. tdata02 is a Dreamcast GD-ROM image (IP.BIN + ISO9660), not a standard ISO. Use the Python extractor in Step 2.
-
-**`isoinfo -l` returns empty directory listing on tdata02** : this is the pregap offset issue. Standard `isoinfo` assumes LBA 0 at file start, but GD-ROM LBAs start at 45000 (standard) or 105000 (EP). Use the Python extractor that applies the pregap correction.
-
-**`convert-rare-item-set` throws `monster spec contains multiple drops and cannot be converted to ItemRT format`** : you forgot Step 4 (collapse-rare-table-monsters.py).
-
-**`scramble -d` produces a file that still looks scrambled** : the mksdiso scramble might use a different algorithm than the BIOS. Workaround : try `scramble` (without `-d`) to see if the algorithm is symmetric and both operations are identical.
-
-## Redistribution notes
-
-**Do not redistribute the CDI binary** — it contains copyrighted PSO code. Only distribute :
-- The scripts in `scripts/` (`patch-noweapondrop-static.py`, `collapse-rare-table-monsters.py`).
-- The redesigned JSON (`data/rare-table-v2-redesigned.json`).
-- This runbook (`docs/build-custom-cdi.md`).
-
-End users bring their own EP CDI and run the scripts themselves. This matches how the Enhancement Pack itself is distributed (via torrent from the original authors) — we add a modification layer on top but don't redistribute the base game.
-
-## Known blockers (as of 2026-04-24)
-
-1. **NoWeaponDrop signature not found** in extracted `1ST_READ.BIN` or `2_DP.BIN`, descrambled or not. Need to identify the selfboot bootstrap path that loads the PSO main executable. Likely candidates :
-   - Scan all `.AFS` archives for the 4-byte pattern `04 D0 4E 03`.
-   - Decompress the larger `.PRS` files and re-scan.
-   - Trace the selfboot boot sequence (maybe DP loads PSO from a specific file via a scheme we don't know yet).
-2. **ISO rebuild toolchain not validated** — Step 7/8 need a roundtrip test before being trusted for a release build.
-3. **IP.BIN preservation** — we save the 16-sector IP.BIN but haven't confirmed that `genisoimage` can bundle it correctly into a Dreamcast-bootable image. `mksdiso -k` might handle this but the CLI details are not yet documented in our runbook.
+**ISO roundtrip without modification** : not attempted yet. Should be step #1 of validating the Part 2 toolchain.
 
 ## Related files
 
 - `scripts/collapse-rare-table-monsters.py` — JSON collapse for monster multi-drops
-- `scripts/patch-noweapondrop-static.py` — static SH-4 patch for 1ST_READ.BIN
-- `data/rare-table-v2-redesigned.json` — input drop table
-- `data/rare-table-v2-redesigned.cdi.json` — collapsed, CDI-ready (generated)
-- `docs/pso-v2-loot-reference.md` — drop table reference
-- `docs/pso-v2-loot-redesign-plan.md` — redesign algorithm
-- `docs/no-weapon-drop-patch-writeup.md` — NoWeaponDrop patch reverse engineering
+- `scripts/patch-noweapondrop-static.py` — **NOT RECOMMENDED** for CDI use (kept as reference for the RAM-dump case, but PSO's self-encryption makes static CDI patching infeasible)
+- `data/rare-table-v2-redesigned.json` — source drop-table redesign
+- `data/rare-table-v2-redesigned.cdi.json` — collapsed to 1-drop-per-monster (generated by collapse script)
+- `pso_patcher/patcher/patches.h` — where the NoWeaponDrop entry will be added (Part 1.2)
+- `pso_patcher/patcher/patch.S` — SH-4 assembly for the in-RAM patch loop
+- `newserv/system/client-functions/NoWeaponDrop/NoWeaponDrop.2___.patch.s` — reference spec of the SH-4 patch (decoded to the u32 constant `0xE001000B` for pso_patcher use)
+- [docs/no-weapon-drop-patch-writeup.md](no-weapon-drop-patch-writeup.md) — reverse engineering of the patch target
+- [docs/pso-v2-loot-redesign-plan.md](pso-v2-loot-redesign-plan.md) — motivation for the drop-table redesign

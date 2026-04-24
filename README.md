@@ -4,7 +4,7 @@ _Dernière mise à jour : 2026-04-23_
 
 Ce dépôt regroupe le travail de modification de Phantasy Star Online Ver.2 (Dreamcast) pour le rendre jouable en solo sur un serveur [newserv](https://github.com/fuzziqersoftware/newserv) privé. L'objectif est de conserver l'expérience PSO sans la contrainte d'avoir 3 autres joueurs en ligne.
 
-Le travail s'articule en **cinq axes** :
+Le travail s'articule en **six axes** :
 
 | # | Axe | Statut |
 |---|---|---|
@@ -13,6 +13,7 @@ Le travail s'articule en **cinq axes** :
 | 3 | Patchs client SH-4 — `NoWeaponDrop`, `ExpShare` | ✅ Fait (les deux patches mergés et activables via `AutoPatches`) |
 | 4 | Rebalancing loot — spécialisation par classe via section IDs, rates Enhancement Pack | ✅ Données + staging, ⏳ test en jeu |
 | 5 | Tooling `.psochar` — décoder, vérifier, patcher un backup de personnage | ✅ Fait |
+| 6 | Release CDI — boot-disc custom qui embarque `NoWeaponDrop` + drop tables modifiées | ⏳ Design fait, build pending (KOS/SH-4) |
 
 Arborescence du repo :
 
@@ -168,6 +169,20 @@ Use case validé : reconstruction d'un perso Perso (RAmar) lvl 30 → 32 avec aj
 **[pso-v2-npc-inventory-re](docs/pso-v2-npc-inventory-re.md)** — Session RE en cours : trouver dans le binaire PSO v2 DC l'offset et le format de l'inventaire d'un NPC `TObjPlayer`, pour pouvoir écrire un patch SH-4 `RestockNpcsDC` qui recharge les consommables des NPCs.
 
 Status : candidats compteurs identifiés (flags `+0x3C0`/`+0x3C2` testés mais pas le bon emplacement). Pas de solution complète à ce jour — document conservé comme référence de session.
+
+---
+
+## 8. Release CDI — build custom PSO v2 solo edition
+
+**[build-custom-cdi](docs/build-custom-cdi.md)** — Runbook pour produire un package distribuable combinant le patch SH-4 NoWeaponDrop et le redesign loot pour offline play.
+
+Deux pistes parallèles :
+- **NoWeaponDrop** via modification du **Sylverant PSO Patcher** (`pso_patcher/`) — un boot-disc homebrew qui patch PSO en RAM après décryptage. Ajout d'une entrée `0x8C02BBA0, 0xE001000B` dans `patches.h`. **Design validé, build en attente** (toolchain KOS/SH-4 non installée).
+- **Drop tables offline** via modification du CDI EP : `ITEMRT.AFS` re-généré depuis `data/rare-table-v2-redesigned.cdi.json` via `newserv convert-rare-item-set`. Conversion path validée ; rebuild ISO non testé.
+
+Scripts associés : `scripts/collapse-rare-table-monsters.py` (pré-processing JSON), `scripts/patch-noweapondrop-static.py` (approche alternative, non-recommandée car PSO v2 est auto-chiffré sur disque).
+
+Découverte clé : impossible de patcher statiquement le binaire sur le CDI — PSO décrypte son propre exécutable en RAM, la signature NoWeaponDrop n'existe qu'à runtime à `0x8C02BBA0`. Le Sylverant Patcher résout ça proprement en hookant le syscall GD-ROM et en patchant après décryptage.
 
 ---
 
