@@ -257,6 +257,16 @@ We considered three workarounds:
   `$loadchar 1` it back in. This works because `SetExtendedPlayerInfo`
   writes the client RAM directly, including the persistent layer.
   Not pretty but reliable. *Status: not implemented yet, deferred.*
+
+  > **Mise à jour 2026-08-07** : la persistance server-side de
+  > `quest_flags` a finalement été réglée autrement — `$savechar`/l'auto-save
+  > mergent désormais correctement les flags posés en jeu (`ad9a171`,
+  > `b856845`), et un **auto-load à la connexion** restaure automatiquement
+  > ces flags dans la RAM client à chaque session, sans action du joueur.
+  > Détails et choix de conception : [quest-flags-auto-load](quest-flags-auto-load.md).
+  > Ça règle la persistance *online* inter-sessions, mais pas le pontage vers
+  > le mode *offline* (VMU) — cette question reste ouverte, cf. la fin du
+  > document lié.
 - **Patch `$qset`** to also call `SetExtendedPlayerInfo` after
   setting flags. Requires recompiling newserv and pushes a full save
   on every flag toggle. ~15 lines.

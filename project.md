@@ -1,6 +1,6 @@
 # PSO v2 Dreamcast — Mod solo
 
-_Dernière mise à jour : 2026-04-23_
+_Dernière mise à jour : 2026-08-07_
 
 Ce dépôt regroupe le travail de modification de Phantasy Star Online Ver.2 (Dreamcast) pour le rendre jouable en solo sur un serveur [newserv](https://github.com/fuzziqersoftware/newserv) privé. L'objectif est de conserver l'expérience PSO sans la contrainte d'avoir 3 autres joueurs en ligne.
 
@@ -74,6 +74,32 @@ Détails complets des NPCs (stats, classes, usage en quêtes) : [pso-v2-npc-refe
 ### 3.3 Commandes retirées
 
 `$nodrop` / `$drop` (6x81/6x82 envoyés par le serveur) ne fonctionnent pas en freeplay sur DC v2 — le subcommand 6x81 est meant-to-be-from-client, pas from-server. Commandes retirées au commit `8a5d97f`. Remplacées par le patch SH-4 `NoWeaponDrop` (cf. §4.1) ou l'opcode F80E (`disable_weapon_drop`) à inclure dans les quêtes customisées.
+
+### 3.4 Persistance et auto-chargement des flags de quête
+
+Sur DC v2 (et GC/Xbox), les `quest_flags` du personnage démarrent vides en
+RAM à chaque connexion — l'échange standard ne les transporte pas. Trois
+commits successifs règlent ça côté online :
+
+- `ad9a171` — `$savechar`/l'auto-save mergent correctement les flags posés
+  en jeu (via `gset`/`gclear` réels, pas seulement `$qset`/`$qclear`) dans
+  le `.psochar` persisté, pour toutes les versions non-BB.
+- `b856845` — auto-save automatique à chaque sortie de partie
+  (`backup_player_<id>_auto_<ts>.psochar`) + commande `$loadchar auto`.
+- Auto-load à la connexion (commit `a4cd5c4`, branche
+  `feature/solo-play-enhancements`) — restaure automatiquement les
+  `quest_flags` depuis la sauvegarde la plus récente dès l'arrivée en
+  lobby, sans action du joueur, sans jamais toucher au reste du personnage
+  (inventaire, stats, banque...).
+
+**[quest-flags-auto-load](docs/quest-flags-auto-load.md)** — Writeup complet :
+mécanisme, choix de conception (pourquoi pas un rejeu `$qset`/`$qclear`,
+pourquoi restaurer seulement `quest_flags` et jamais un `$loadchar` complet),
+fichiers modifiés, procédure de test. Fait suite à l'investigation
+**[offline-quest-gating](docs/offline-quest-gating.md)**, qui documente le
+problème d'origine et pourquoi ceci ne résout que la persistance *online*
+inter-sessions — pas le pontage vers le mode *offline* natif (VMU), qui reste
+un chantier séparé et non commencé.
 
 ---
 
@@ -204,6 +230,9 @@ Commits récents qui implémentent les features listées ci-dessus :
 
 | Hash | Commit | Section README |
 |---|---|---|
+| `a4cd5c4` | Auto-load quest flags from the most recent backup on login | §3.4 |
+| `b856845` | Add auto-save on game exit + `$loadchar auto` | §3.4 |
+| `ad9a171` | Persist server-side quest_flags via $savechar (mask-based merge) | §3.4 |
 | `d6b5ce1` | Allow `$npc`/`$npcs` to spawn NPCs during quests | §3.1 |
 | `db0a38d` | Add difficulty argument to `$create` | §3.2 |
 | `dd63bf3` | Add ExpShare client patch for DC v2 | §4.2 |
@@ -223,6 +252,8 @@ Commits récents qui implémentent les features listées ci-dessus :
 - **Phase suivante redesign loot** : dupliquer les tables sur les 2 autres sections Hunter + 2 Ranger + 2 Force (total 9 spécialisées + 1 mixte).
 - **Attribution finale de la 10ème section** (Viridia / Redria / Yellowboze / Whitill — mixte ou rattachée à une classe).
 - **Suite RE inventaire NPC** : trouver le vrai compteur pour implémenter `RestockNpcsDC`.
+- **Test en jeu de l'auto-load des flags de quête** (§3.4) : compilé avec succès mais jamais exercé contre une vraie session Dreamcast/Flycast — suivre la procédure de test dans [quest-flags-auto-load](docs/quest-flags-auto-load.md).
+- **Pontage online → offline des flags de quête** : non commencé. Nécessiterait de reverse-engineerer le format de sauvegarde offline (VMS) pour y écrire directement les flags — cf. la fin de [quest-flags-auto-load](docs/quest-flags-auto-load.md).
 
 ## Infrastructure de travail
 
