@@ -99,7 +99,7 @@ cd mksdiso
 
 ### 2.1 Prerequisites
 
-- EP CDI at `~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi` (813 MB). Community-distributed, not in this repo.
+- EP CDI (`IVES_PSOV2_US_R2_EP.cdi`, 813 MB), path in `$EP_CDI` below. Community-distributed, not in this repo.
 - `newserv` built at `newserv/build/newserv`.
 - `python3` 3.11+.
 - That's it. No `cdirip`/`mksdiso`/`genisoimage` rebuild chain needed for the drops-only case.
@@ -120,7 +120,7 @@ For a physical CD-R burn, EDC/ECC would need recomputation (hardware readers ver
 ### 2.3 Generate the new `ITEMRT.AFS`
 
 ```bash
-cd .
+cd pso-v2-solo-playground   # repository root
 # Strip multi-drop monsters (native .afs supports only 1 drop per monster)
 python3 scripts/collapse-rare-table-monsters.py \
     data/rare-table-v2-redesigned.json \
@@ -143,9 +143,9 @@ head -c 4 cdi-work/ITEMRT.AFS | xxd    # 00000000: 4146 5300    AFS.
 ### 2.4 Patch the CDI directly
 
 ```bash
-cd .
+cd pso-v2-solo-playground   # repository root
 python3 scripts/patch-itemrt-in-cdi.py \
-    ~/Downloads/IVES_PSOV2_US_R2_EP/IVES_PSOV2_US_R2_EP.cdi \
+    "$EP_CDI" \
     cdi-work/ITEMRT.AFS \
     cdi-work/pso-v2-solo-custom.cdi
 # Expected output: "✅ Wrote 606,208 bytes across 296 sectors"

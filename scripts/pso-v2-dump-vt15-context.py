@@ -7,9 +7,10 @@ We want to identify which call is the enemy-death EXP award. Signals:
 - r5 loaded from an enemy field (likely the base_exp lookup result).
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 SITES = [

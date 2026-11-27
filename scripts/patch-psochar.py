@@ -11,8 +11,8 @@ import sys
 import shutil
 from pathlib import Path
 
-INPUT_PATH = './backup_player_XXXXXXXXXX_0.psochar'
-OUTPUT_PATH = './backup_player_XXXXXXXXXX_0.PATCHED.psochar'
+INPUT_PATH = str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.psochar')
+OUTPUT_PATH = str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.PATCHED.psochar')
 
 # --- CONFIGURATION (à ajuster) ---
 

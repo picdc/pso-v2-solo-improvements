@@ -10,9 +10,10 @@ Approach:
 6. Scan for `mov.l @(slot_offset, rY), rX ; jsr @rX` to find callers.
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 TARGET = 0x8C04AC84
 

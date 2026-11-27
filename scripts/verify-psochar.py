@@ -232,5 +232,5 @@ def verify(path):
         return True
 
 if __name__ == '__main__':
-    path = sys.argv[1] if len(sys.argv) > 1 else './backup_player_XXXXXXXXXX_0.psochar'
+    path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.psochar')
     verify(path)

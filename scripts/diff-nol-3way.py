@@ -23,9 +23,9 @@ def load(p):
     return d
 
 
-t0 = load("./dumps/pso-ram-nol-T0.bin")
-t1 = load("./dumps/pso-ram-nol-T1.bin")
-t2 = load("./dumps/pso-ram-nol-T2.bin")
+t0 = load(str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram-nol-T0.bin'))
+t1 = load(str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram-nol-T1.bin'))
+t2 = load(str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram-nol-T2.bin'))
 
 off0 = INST_BASE - RAM_BASE
 

@@ -10,9 +10,10 @@ We scan for `mov.l @(pc+), rX` loading value 0x8C04AC84 within 16 bytes of a jsr
 Also check bsr (direct branch-to-subroutine) with 12-bit signed displacement.
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 TARGET = 0x8C04AC84
 

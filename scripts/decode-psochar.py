@@ -7,6 +7,7 @@ File layout (0x399C bytes total):
   +0x2EAC  PSOBBBaseSystemFile system (0x2B8 bytes)
   +0x3164  PSOBBFullTeamMembership team_membership (0x838 bytes)
 """
+from pathlib import Path
 import struct
 import sys
 
@@ -278,5 +279,5 @@ def decode_psochar(path):
     print()
 
 if __name__ == '__main__':
-    path = sys.argv[1] if len(sys.argv) > 1 else './backup_player_XXXXXXXXXX_0.psochar'
+    path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.psochar')
     decode_psochar(path)

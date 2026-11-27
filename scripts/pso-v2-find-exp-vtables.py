@@ -12,9 +12,10 @@ For each 4-byte-aligned occurrence of 0x8C04AC84:
 Also: directly inspect a few known spots to find the vtable this belongs to.
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 TARGET = 0x8C04AC84
 

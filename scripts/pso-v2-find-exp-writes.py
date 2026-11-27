@@ -20,10 +20,11 @@ simple accessors), and by offset (ignoring 0x00 and 0x04 which are
 noise for list traversal).
 """
 
+from pathlib import Path
 import struct
 from collections import Counter, defaultdict
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 

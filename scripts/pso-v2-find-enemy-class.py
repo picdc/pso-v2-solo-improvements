@@ -13,9 +13,10 @@ Strategy:
 4. Search references to base vtable to find constructors.
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 with open(BIN, 'rb') as f:

@@ -7,9 +7,10 @@ Dispatch pattern:
   jsr @rFn                     ; 0x4N0B
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 

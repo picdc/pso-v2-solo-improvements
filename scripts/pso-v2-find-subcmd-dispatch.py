@@ -10,9 +10,10 @@ For each candidate, we print the address, length, and the entry for
 subcommand 0x0A (update enemy state = our entry point).
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 # Code region in PSO v2 RAM

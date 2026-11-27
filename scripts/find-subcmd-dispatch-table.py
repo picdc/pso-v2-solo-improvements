@@ -7,9 +7,10 @@ We filter for:
   2. Reasonable diversity: lots of unique addresses (not all similar)
   3. Large range (pointers span a decent chunk of code area, not clustered)
 """
+from pathlib import Path
 import struct
 
-BIN_PATH = './pso-ram-fo-npc.bin'
+BIN_PATH = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram-fo-npc.bin')
 CODE_START = 0x8C010000
 CODE_END = 0x8C5DDC20
 BASE = 0x8C000000

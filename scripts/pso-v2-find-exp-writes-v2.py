@@ -25,9 +25,10 @@ This pattern matches the structure we saw in FUN_8c02bac0 (no-weapon-drop
 setter), which used offset 0x350.
 """
 
+from pathlib import Path
 import struct
 
-BIN = './pso-ram.bin'
+BIN = str(Path(__file__).resolve().parent.parent / 'dumps' / 'pso-ram.bin')
 BASE = 0x8C000000
 
 

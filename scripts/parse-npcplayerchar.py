@@ -80,7 +80,7 @@ def parse_entry(data: bytes, idx: int) -> dict:
     }
 
 def main():
-    path = Path('./npcplayerchar.dat')
+    path = Path(__file__).resolve().parent.parent / 'data' / 'npcplayerchar.dat'
     blob = path.read_bytes()
     assert len(blob) == 5120, f"unexpected size: {len(blob)}"
 
