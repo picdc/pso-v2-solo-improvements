@@ -20,9 +20,12 @@ from fractions import Fraction
 from statistics import median_low
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC_JSON = os.path.join(HERE, 'newserv/system/item-tables/rare-table-v2.json')
-OUT_JSON = os.path.join(HERE, 'rare-table-v2-redesigned.json')
-OUT_REPORT = os.path.join(HERE, 'pso-v2-loot-redesign-report.md')
+ROOT = os.path.dirname(HERE)
+SRC_JSON = os.path.join(ROOT, 'newserv/system/tables/rare-table-v2.json')
+if not os.path.exists(SRC_JSON):  # older newserv
+    SRC_JSON = os.path.join(ROOT, 'newserv/system/item-tables/rare-table-v2.json')
+OUT_JSON = os.path.join(ROOT, 'data', 'rare-table-v2-redesigned.json')
+OUT_REPORT = os.path.join(ROOT, 'docs', 'pso-v2-loot-redesign-report.md')
 
 TARGET = {'Skyly': 'H', 'Purplenum': 'R', 'Pinkal': 'F'}
 CLS_TO_SEC = {v: k for k, v in TARGET.items()}

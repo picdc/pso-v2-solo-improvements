@@ -58,3 +58,18 @@ those that will come after the mess.
 If you want to have a look at the project, then I suggest starting from
 [project.md](project.md). Feel free to use it however you want, even reimplementing
 it.
+
+# Files you must supply
+
+This repository contains no game file, no memory dump and no player file. The
+scripts expect them at these places, relative to the root of the repository:
+
+| Path | What it is | Used by |
+|---|---|---|
+| `dumps/pso-ram*.bin`, `dumps/inv-T*.bin` | 16 MiB dumps of the main RAM, taken with Flycast and GDB (see [docs/inventory-ram-dump-procedure.md](docs/inventory-ram-dump-procedure.md)) | `pso-v2-find-*`, `pso-v2-inspect-dispatch`, `pso-v2-dump-vt15-context`, `diff-nol-*`, `find-*` |
+| `data/npcplayerchar.dat` | `/PSO/NPCPLAYERCHAR.DAT` from the disc | `parse-npcplayerchar` |
+| `cdi-work/` | tracks extracted from the Enhancement Pack CDI (see [docs/build-custom-cdi.md](docs/build-custom-cdi.md)) | `inject-offline-quest` |
+| `newserv/` | a clone of newserv, built in `newserv/build/` | quest scripts, `pso-v2-loot-*` |
+
+The other scripts take their files as arguments. The `.psochar` scripts work on
+your own newserv player files: keep a backup.

@@ -22,8 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-JSON_PATH = os.path.join(HERE, 'rare-table-v2-redesigned.json')
-OUT_REPORT = os.path.join(HERE, 'pso-v2-ep-rates-applied-report.md')
+ROOT = os.path.dirname(HERE)
+JSON_PATH = os.path.join(ROOT, 'data', 'rare-table-v2-redesigned.json')
+OUT_REPORT = os.path.join(ROOT, 'docs', 'pso-v2-ep-rates-applied-report.md')
 
 # Load ep_rates module by path (hyphenated filename)
 spec = importlib.util.spec_from_file_location(

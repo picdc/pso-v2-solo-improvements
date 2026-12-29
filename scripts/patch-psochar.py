@@ -11,9 +11,6 @@ import sys
 import shutil
 from pathlib import Path
 
-INPUT_PATH = str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.psochar')
-OUTPUT_PATH = str(Path(__file__).resolve().parent.parent / 'data' / 'backup_player_XXXXXXXXXX_0.PATCHED.psochar')
-
 # --- CONFIGURATION (à ajuster) ---
 
 # Target display level. Character will be set at (display-1) stored level.
@@ -205,4 +202,6 @@ def patch_psochar(input_path, output_path, target_stored_level, target_exp, item
     print(f"\nWrote patched file: {output_path} ({len(data)} bytes)")
 
 if __name__ == '__main__':
-    patch_psochar(INPUT_PATH, OUTPUT_PATH, TARGET_DISPLAY_LEVEL - 1, TARGET_EXP, ITEMS_TO_ADD)
+    if len(sys.argv) != 3:
+        sys.exit('usage: patch-psochar.py INPUT.psochar OUTPUT.psochar')
+    patch_psochar(sys.argv[1], sys.argv[2], TARGET_DISPLAY_LEVEL - 1, TARGET_EXP, ITEMS_TO_ADD)
