@@ -16,9 +16,12 @@ import re
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ORIG_JSON = os.path.join(HERE, 'newserv/system/item-tables/rare-table-v2.json')
-NEW_JSON = os.path.join(HERE, 'rare-table-v2-redesigned.json')
-OUT = os.path.join(HERE, 'pso-v2-loot-missing-items.md')
+ROOT = os.path.dirname(HERE)
+ORIG_JSON = os.path.join(ROOT, 'newserv/system/tables/rare-table-v2.json')
+if not os.path.exists(ORIG_JSON):  # older newserv
+    ORIG_JSON = os.path.join(ROOT, 'newserv/system/item-tables/rare-table-v2.json')
+NEW_JSON = os.path.join(ROOT, 'data', 'rare-table-v2-redesigned.json')
+OUT = os.path.join(ROOT, 'docs', 'pso-v2-loot-missing-items.md')
 
 BASE_TYPES = {
     0x01: ('Saber', 'flex'), 0x02: ('Sword', 'H'), 0x03: ('Dagger', 'H'),

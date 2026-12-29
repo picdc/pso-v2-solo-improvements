@@ -13,3 +13,11 @@ scratch
 
 # CDI build workspace (extracted tracks + intermediate files, reproducible from EP CDI)
 cdi-work/
+
+# Files to supply yourself (see README): game data, RAM dumps, player files
+dumps/
+*.cdi
+*.iso
+data/*.REL
+data/npcplayerchar.dat
+*.psochar
