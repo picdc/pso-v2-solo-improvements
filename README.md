@@ -59,6 +59,11 @@ If you want to have a look at the project, then I suggest starting from
 [project.md](project.md). Feel free to use it however you want, even reimplementing
 it.
 
+# Language
+
+This README is in English. Most of the rest of the documentation
+([project.md](project.md) and most of [docs/](docs/)) is in French.
+
 # Files you must supply
 
 This repository contains no game file, no memory dump and no player file. The
