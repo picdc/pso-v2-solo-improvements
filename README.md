@@ -23,7 +23,7 @@ direction. In particular, it couldn't use Ghidra autonomously, so I had to
 intervene.
 
 Now, the result: all the code is actually available in
-[github.com/picdc/newserv](github.com/picdc/newserv), as a proof of concept. I
+[github.com/picdc/newserv](https://github.com/picdc/newserv), as a proof of concept. I
 don't plan to propose them as-is as I don't want to merge LLM-produced code in
 someone else's project, in particular the C++ code (for the SH4 patches, I'm
 conflicted as I won't be able to reproduce them easily). I will eventually
